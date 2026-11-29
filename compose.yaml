@@ -1,0 +1,20 @@
+# Local MongoDB for the Reading List API.
+# Start it with:  docker compose up -d
+# Stop it with:   docker compose down      (the data is kept in the volume)
+# Wipe the data:  docker compose down -v   (also removes the named volume)
+
+services:
+  mongo:
+    # Pinned to a major version: minor/patch updates only, no surprise upgrade to 9.
+    image: mongo:8
+    restart: unless-stopped
+    ports:
+      # Published on 127.0.0.1 only, so other computers on the network cannot reach it.
+      - "127.0.0.1:27017:27017"
+    volumes:
+      # The database files live in a named volume, not inside the container,
+      # so they survive "docker compose down" and a new container.
+      - mongo-data:/data/db
+
+volumes:
+  mongo-data:
