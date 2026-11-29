@@ -1,0 +1,20 @@
+{
+  "name": "reading-list-server",
+  "version": "1.0.0",
+  "description": "REST API for the Reading List application (Express 5, in-memory data)",
+  "main": "server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "engines": {
+    "node": ">=20.11"
+  },
+  "author": "Salim Seker",
+  "license": "ISC",
+  "dependencies": {
+    "cors": "^2.8.6",
+    "express": "^5.3.0"
+  }
+}

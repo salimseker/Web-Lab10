@@ -1,0 +1,153 @@
+import { useMemo, useState } from 'react'
+import { createBook, deleteBook, replaceBook, updateBook } from './api/books.js'
+import { DEFAULT_FILTERS } from './bookOptions.js'
+import BookFilters from './components/BookFilters.jsx'
+import BookForm from './components/BookForm.jsx'
+import BookList from './components/BookList.jsx'
+import Notice from './components/Notice.jsx'
+import StatsPanel from './components/StatsPanel.jsx'
+import { useBooks } from './hooks/useBooks.js'
+import { useDebouncedValue } from './hooks/useDebouncedValue.js'
+import { useStats } from './hooks/useStats.js'
+
+const SEARCH_DEBOUNCE_MS = 300
+
+const hasFiltersApplied = (filters) =>
+  Object.keys(DEFAULT_FILTERS).some((key) => filters[key] !== DEFAULT_FILTERS[key])
+
+function App() {
+  const [filters, setFilters] = useState(DEFAULT_FILTERS)
+  const [refreshKey, setRefreshKey] = useState(0)
+  const [editingBook, setEditingBook] = useState(null)
+  const [pendingIds, setPendingIds] = useState([])
+  const [notice, setNotice] = useState(null)
+
+  // Typing in the search box waits a moment; the other controls apply at once.
+  const debouncedQ = useDebouncedValue(filters.q, SEARCH_DEBOUNCE_MS)
+  const { genre, read, sort, order } = filters
+  const query = useMemo(() => ({ q: debouncedQ, genre, read, sort, order }), [debouncedQ, genre, read, sort, order])
+
+  const books = useBooks(query, refreshKey)
+  const stats = useStats(refreshKey)
+
+  // Reloads the list (server-side filters and sort) and the statistics.
+  const refresh = () => setRefreshKey((key) => key + 1)
+
+  /**
+   * Runs one change for a book. The screen changes only AFTER the server
+   * confirms: `applyResult` gets the server's answer, then everything reloads.
+   */
+  async function runRowAction(book, verb, perform, applyResult) {
+    setPendingIds((ids) => [...ids, book.id])
+    setNotice(null)
+    try {
+      const result = await perform()
+      applyResult(result)
+      refresh()
+    } catch (error) {
+      setNotice({ type: 'error', text: `Could not ${verb} “${book.title}”: ${error.message}` })
+    } finally {
+      setPendingIds((ids) => ids.filter((id) => id !== book.id))
+    }
+  }
+
+  const handleToggleRead = (book) => {
+    // Marking a book unread also clears its rating (only read books are rated).
+    const changes = book.read ? { read: false, rating: null } : { read: true }
+    runRowAction(book, 'update', () => updateBook(book.id, changes), books.replaceInList)
+  }
+
+  const handleRate = (book, rating) => {
+    runRowAction(book, 'rate', () => updateBook(book.id, { rating }), books.replaceInList)
+  }
+
+  const handleDelete = (book) => {
+    if (!window.confirm(`Delete “${book.title}” from your reading list?`)) {
+      return
+    }
+    runRowAction(book, 'delete', () => deleteBook(book.id), () => {
+      books.removeFromList(book.id)
+      setEditingBook((current) => (current?.id === book.id ? null : current))
+      setNotice({ type: 'success', text: `Deleted “${book.title}”.` })
+    })
+  }
+
+  // Errors are NOT caught here: BookForm shows the server's message itself.
+  const handleSave = async (payload) => {
+    if (editingBook === null) {
+      const created = await createBook(payload)
+      setNotice({ type: 'success', text: `Added “${created.title}”.` })
+    } else {
+      const saved = await replaceBook(editingBook.id, payload)
+      books.replaceInList(saved)
+      setEditingBook(null)
+      setNotice({ type: 'success', text: `Saved “${saved.title}”.` })
+    }
+    refresh()
+  }
+
+  const rowProps = (book) => ({
+    isBusy: pendingIds.includes(book.id),
+    isEditing: editingBook?.id === book.id,
+    onToggleRead: handleToggleRead,
+    onRate: handleRate,
+    onEdit: setEditingBook,
+    onDelete: handleDelete,
+  })
+
+  const hasActiveFilters = hasFiltersApplied(filters)
+  const resetFilters = () => setFilters(DEFAULT_FILTERS)
+  const isRefreshing = books.status === 'loading' && books.books.length > 0
+
+  return (
+    <div className="app">
+      <header className="app__header">
+        <h1>Reading List</h1>
+        <p className="hint">Everything here is stored by the API server; a server restart brings back the seed books.</p>
+      </header>
+
+      <StatsPanel status={stats.status} stats={stats.stats} error={stats.error} />
+
+      <div className="app__body">
+        <section className="library" aria-labelledby="library-title">
+          <div className="library__head">
+            <h2 id="library-title">Books</h2>
+            <span className="hint" role="status">
+              {isRefreshing ? 'Updating…' : ''}
+            </span>
+          </div>
+
+          <BookFilters
+            filters={filters}
+            onChange={setFilters}
+            onReset={resetFilters}
+            hasActiveFilters={hasActiveFilters}
+          />
+
+          <Notice notice={notice} onDismiss={() => setNotice(null)} />
+
+          <BookList
+            status={books.status}
+            books={books.books}
+            error={books.error}
+            hasActiveFilters={hasActiveFilters}
+            onRetry={refresh}
+            onClearFilters={resetFilters}
+            rowProps={rowProps}
+          />
+        </section>
+
+        <aside className="app__aside">
+          <BookForm
+            key={editingBook?.id ?? 'new'}
+            book={editingBook}
+            onSubmit={handleSave}
+            onCancel={() => setEditingBook(null)}
+          />
+        </aside>
+      </div>
+    </div>
+  )
+}
+
+export default App
