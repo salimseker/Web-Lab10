@@ -3,6 +3,8 @@ import cors from 'cors';
 import { connectToDatabase, describeDatabase } from './db.js';
 import { Author } from './models/Author.js';
 import { Book } from './models/Book.js';
+import { sendError } from './errors.js';
+import { authorsRouter } from './routes/authors.js';
 import * as booksStore from './booksStore.js';
 import { parseId, parseListQuery, validateBook, validatePatch } from './validate.js';
 
@@ -30,9 +32,6 @@ app.use(express.json());
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-// Every error response has the same shape: { "error": "message" }.
-const sendError = (res, status, message) => res.status(status).json({ error: message });
 
 const duplicateMessage = (book) => `A book titled "${book.title}" by ${book.author} already exists`;
 
@@ -79,6 +78,11 @@ async function saveValidatedBook(res, id, validation) {
 
   res.json(updated);
 }
+
+// ---------------------------------------------------------------------------
+// Routes: /api/authors (in routes/authors.js)
+// ---------------------------------------------------------------------------
+app.use('/api/authors', authorsRouter);
 
 // ---------------------------------------------------------------------------
 // Routes: /api/books
