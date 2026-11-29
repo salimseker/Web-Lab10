@@ -21,8 +21,10 @@ const fieldMessage = (error) => (error.name === 'CastError' ? castMessage(error)
 function duplicateMessage(error) {
   const fields = Object.keys(error.keyPattern ?? {});
   const value = error.keyValue ?? {};
+  // The title index has a collation, so MongoDB reports its value as a
+  // binary "collation key", not the text: the message cannot quote it.
   if (fields.includes('title')) {
-    return `This author already has a book titled "${value.title}"`;
+    return 'This author already has a book with this title (upper/lower case is ignored)';
   }
   if (fields.includes('name')) {
     return `An author named "${value.name}" already exists`;

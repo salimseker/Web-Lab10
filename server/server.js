@@ -5,8 +5,8 @@ import { Author } from './models/Author.js';
 import { Book } from './models/Book.js';
 import { sendError } from './errors.js';
 import { authorsRouter } from './routes/authors.js';
+import { booksRouter } from './routes/books.js';
 import * as booksStore from './booksStore.js';
-import { parseId, parseListQuery, validateBook, validatePatch } from './validate.js';
 
 // ---------------------------------------------------------------------------
 // Configuration (from environment variables, with safe local defaults)
@@ -30,132 +30,14 @@ app.use(cors({ origin: CLIENT_ORIGIN }));
 app.use(express.json());
 
 // ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-const duplicateMessage = (book) => `A book titled "${book.title}" by ${book.author} already exists`;
-
-/**
- * Reads :id and loads the book. On failure it sends the 400 or 404 response
- * itself and returns null, so the caller must stop (return) right away.
- */
-async function loadBookOrRespond(req, res) {
-  const idResult = parseId(req.params.id);
-  if (!idResult.ok) {
-    sendError(res, 400, idResult.error);
-    return null;
-  }
-
-  const book = await booksStore.findById(idResult.value);
-  if (!book) {
-    sendError(res, 404, `Book with id ${idResult.value} not found`);
-    return null;
-  }
-
-  return book;
-}
-
-/**
- * Shared end of PUT and PATCH: answers 400 for an invalid result, 409 for a
- * duplicate of another book, otherwise replaces the book and answers 200.
- */
-async function saveValidatedBook(res, id, validation) {
-  if (!validation.ok) {
-    return sendError(res, 400, validation.error);
-  }
-
-  const fields = validation.value;
-  const duplicate = await booksStore.findDuplicate(fields.title, fields.author, id);
-  if (duplicate) {
-    return sendError(res, 409, duplicateMessage(duplicate));
-  }
-
-  const updated = await booksStore.replace(id, fields);
-  if (!updated) {
-    // The book was deleted while this request was waiting.
-    return sendError(res, 404, `Book with id ${id} not found`);
-  }
-
-  res.json(updated);
-}
-
-// ---------------------------------------------------------------------------
 // Routes: /api/authors (in routes/authors.js)
 // ---------------------------------------------------------------------------
 app.use('/api/authors', authorsRouter);
 
 // ---------------------------------------------------------------------------
-// Routes: /api/books
-// Express 5 forwards errors thrown inside async handlers to the error
-// middleware automatically, so no try/catch is needed here.
+// Routes: /api/books (in routes/books.js)
 // ---------------------------------------------------------------------------
-
-// Supports ?genre, ?read, ?q, ?sort, ?order, ?limit and ?page (combinable).
-app.get('/api/books', async (req, res) => {
-  const queryResult = parseListQuery(req.query);
-  if (!queryResult.ok) {
-    return sendError(res, 400, queryResult.error);
-  }
-  const books = await booksStore.findMatching(queryResult.value);
-  res.json(books);
-});
-
-app.get('/api/books/:id', async (req, res) => {
-  const book = await loadBookOrRespond(req, res);
-  if (!book) {
-    return;
-  }
-  res.json(book);
-});
-
-app.post('/api/books', async (req, res) => {
-  const validation = validateBook(req.body);
-  if (!validation.ok) {
-    return sendError(res, 400, validation.error);
-  }
-
-  const fields = validation.value;
-  const duplicate = await booksStore.findDuplicate(fields.title, fields.author);
-  if (duplicate) {
-    return sendError(res, 409, duplicateMessage(duplicate));
-  }
-
-  const created = await booksStore.create(fields);
-  res.status(201).location(`/api/books/${created.id}`).json(created);
-});
-
-// PUT replaces the whole book: the body must be a complete book.
-app.put('/api/books/:id', async (req, res) => {
-  const existing = await loadBookOrRespond(req, res);
-  if (!existing) {
-    return;
-  }
-  return saveValidatedBook(res, existing.id, validateBook(req.body));
-});
-
-// PATCH changes only the fields sent; the merged book is validated as a whole.
-app.patch('/api/books/:id', async (req, res) => {
-  const existing = await loadBookOrRespond(req, res);
-  if (!existing) {
-    return;
-  }
-  return saveValidatedBook(res, existing.id, validatePatch(existing, req.body));
-});
-
-app.delete('/api/books/:id', async (req, res) => {
-  const idResult = parseId(req.params.id);
-  if (!idResult.ok) {
-    return sendError(res, 400, idResult.error);
-  }
-
-  const removed = await booksStore.remove(idResult.value);
-  if (!removed) {
-    return sendError(res, 404, `Book with id ${idResult.value} not found`);
-  }
-
-  // 204 means "success, no content": end the response without a body.
-  res.status(204).end();
-});
+app.use('/api/books', booksRouter);
 
 // ---------------------------------------------------------------------------
 // Routes: /api/stats (computed from the current data on every request)
@@ -171,7 +53,7 @@ app.get('/api/stats', async (req, res) => {
 // answers 500. Kept deliberately and documented in the README.
 // ---------------------------------------------------------------------------
 app.get('/api/crash', async () => {
-  await booksStore.findAll();
+  await Book.estimatedDocumentCount();
   throw new Error('Deliberate crash to test the error-handling middleware');
 });
 
