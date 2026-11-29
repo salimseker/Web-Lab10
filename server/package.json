@@ -1,20 +1,21 @@
 {
   "name": "reading-list-server",
   "version": "1.0.0",
-  "description": "REST API for the Reading List application (Express 5, in-memory data)",
+  "description": "REST API for the Reading List application (Express 5, MongoDB with Mongoose)",
   "main": "server.js",
   "type": "module",
   "scripts": {
-    "start": "node server.js",
-    "dev": "node --watch server.js"
+    "start": "node --env-file=.env server.js",
+    "dev": "node --watch --env-file=.env server.js"
   },
   "engines": {
-    "node": ">=20.11"
+    "node": ">=20.19"
   },
   "author": "Salim Seker",
   "license": "ISC",
   "dependencies": {
     "cors": "^2.8.6",
-    "express": "^5.3.0"
+    "express": "^5.3.0",
+    "mongoose": "^9.13.1"
   }
 }

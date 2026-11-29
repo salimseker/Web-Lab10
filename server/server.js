@@ -1,5 +1,6 @@
 import express from 'express';
 import cors from 'cors';
+import { connectToDatabase, describeDatabase } from './db.js';
 import * as booksStore from './booksStore.js';
 import { parseId, parseListQuery, validateBook, validatePatch } from './validate.js';
 
@@ -204,9 +205,24 @@ app.use((err, req, res, next) => {
 });
 
 // ---------------------------------------------------------------------------
-// Start the server
+// Start the server: connect to MongoDB FIRST, then listen. If the database
+// cannot be reached there is no point accepting requests, so we stop with a
+// non-zero exit code (a clear failure for the terminal or a process manager).
 // ---------------------------------------------------------------------------
-app.listen(PORT, () => {
-  console.log(`Reading List API listening on http://localhost:${PORT}`);
-  console.log(`Accepting browser requests from ${CLIENT_ORIGIN}`);
-});
+async function start() {
+  try {
+    await connectToDatabase();
+  } catch (error) {
+    console.error(`Could not connect to MongoDB at ${describeDatabase()}: ${error.message}`);
+    console.error('Is the database running? Start it with "docker compose up -d" in the project root.');
+    process.exit(1);
+  }
+  console.log(`Connected to MongoDB at ${describeDatabase()}`);
+
+  app.listen(PORT, () => {
+    console.log(`Reading List API listening on http://localhost:${PORT}`);
+    console.log(`Accepting browser requests from ${CLIENT_ORIGIN}`);
+  });
+}
+
+start();
