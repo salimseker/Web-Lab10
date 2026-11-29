@@ -24,7 +24,9 @@ const app = express();
 // ---------------------------------------------------------------------------
 
 // CORS: only the client's exact origin may read our responses (never '*').
-app.use(cors({ origin: CLIENT_ORIGIN }));
+// A browser only lets the page read "simple" response headers; the paging
+// total and the address of a created resource must be exposed explicitly.
+app.use(cors({ origin: CLIENT_ORIGIN, exposedHeaders: ['X-Total-Count', 'Location'] }));
 
 // Parse JSON request bodies into req.body.
 app.use(express.json());

@@ -1,8 +1,9 @@
 import express from 'express';
 import { Author } from '../models/Author.js';
-import { BOOK_DEFAULTS, Book } from '../models/Book.js';
+import { BOOK_DEFAULTS, Book, CASE_INSENSITIVE } from '../models/Book.js';
 import { handleDatabaseError, sendError } from '../errors.js';
 import { isValidId, readBody, readIdParam } from './common.js';
+import { parseBookQuery, toFilter, toPaging } from './bookQuery.js';
 
 // Fields a client may send for a book (everything else is ignored).
 const BOOK_FIELDS = Object.freeze(['title', 'author', 'year', 'genre', 'read', 'rating', 'tags']);
@@ -46,11 +47,28 @@ async function checkAuthorExists(res, fields) {
 
 export const booksRouter = express.Router();
 
-// GET /api/books: every book with its author, oldest first.
+// GET /api/books?genre&read&author&tag&q&sort&order&limit&page
+// The body is ONE page of books; X-Total-Count is the number of books that
+// match the same filter on all pages together.
 booksRouter.get('/', async (req, res, next) => {
+  const parsed = parseBookQuery(req.query);
+  if (!parsed.ok) {
+    return sendError(res, 400, parsed.error);
+  }
+  const filter = toFilter(parsed.value);
+  const { sort, skip, limit } = toPaging(parsed.value);
   try {
-    const books = await Book.find().sort({ createdAt: 1 }).populate('author', AUTHOR_SUMMARY);
-    res.json(books);
+    // The page and the count do not depend on each other: run them together.
+    const [books, total] = await Promise.all([
+      Book.find(filter)
+        .sort(sort)
+        .collation(CASE_INSENSITIVE) // title sort ignores upper/lower case
+        .skip(skip)
+        .limit(limit)
+        .populate('author', AUTHOR_SUMMARY),
+      Book.countDocuments(filter),
+    ]);
+    res.set('X-Total-Count', String(total)).json(books);
   } catch (error) {
     handleDatabaseError(error, res, next);
   }
