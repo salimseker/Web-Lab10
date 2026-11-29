@@ -2,6 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import { connectToDatabase, describeDatabase } from './db.js';
 import { Author } from './models/Author.js';
+import { Book } from './models/Book.js';
 import * as booksStore from './booksStore.js';
 import { parseId, parseListQuery, validateBook, validatePatch } from './validate.js';
 
@@ -220,9 +221,9 @@ async function start() {
   }
   console.log(`Connected to MongoDB at ${describeDatabase()}`);
 
-  // Build the indexes (e.g. the unique author name) BEFORE accepting
-  // requests; otherwise the first duplicates could slip in.
-  await Author.init();
+  // Build the indexes (the unique author name, the unique title + author)
+  // BEFORE accepting requests; otherwise the first duplicates could slip in.
+  await Promise.all([Author.init(), Book.init()]);
 
   app.listen(PORT, () => {
     console.log(`Reading List API listening on http://localhost:${PORT}`);
