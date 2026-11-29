@@ -13,6 +13,10 @@ const TAG_MAX_LENGTH = 20;
 // (strength 1 = base letters only, 2 = also accents, 3 = also case.)
 export const CASE_INSENSITIVE = Object.freeze({ locale: 'en', strength: 2 });
 
+// The defaults of the optional fields, written ONCE: used by the schema and
+// by PUT, which puts every optional field that is left out back to these.
+export const BOOK_DEFAULTS = Object.freeze({ genre: 'other', read: false, rating: null, tags: Object.freeze([]) });
+
 const bookSchema = new mongoose.Schema(
   {
     title: textRules('Title', TITLE_MAX_LENGTH),
@@ -30,14 +34,14 @@ const bookSchema = new mongoose.Schema(
     genre: {
       type: String,
       enum: { values: GENRES, message: `Genre must be one of: ${GENRES.join(', ')}` },
-      default: 'other',
+      default: BOOK_DEFAULTS.genre,
     },
 
-    read: { type: Boolean, default: false },
+    read: { type: Boolean, default: BOOK_DEFAULTS.read },
 
     rating: {
       type: Number,
-      default: null,
+      default: BOOK_DEFAULTS.rating,
       min: [MIN_RATING, `Rating must be between ${MIN_RATING} and ${MAX_RATING}`],
       max: [MAX_RATING, `Rating must be between ${MIN_RATING} and ${MAX_RATING}`],
       validate: [
