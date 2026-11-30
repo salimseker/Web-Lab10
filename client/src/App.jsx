@@ -72,7 +72,11 @@ function App() {
       applyResult(result)
       refresh()
     } catch (error) {
-      setNotice({ type: 'error', text: `Could not ${verb} “${book.title}”: ${error.message}` })
+      setNotice({
+        type: 'error',
+        text: `Could not ${verb} “${book.title}”: ${error.message}`,
+        details: error.details,
+      })
     } finally {
       setPendingIds((ids) => ids.filter((id) => id !== book.id))
     }
@@ -98,7 +102,8 @@ function App() {
     })
   }
 
-  // Errors are NOT caught here: BookForm shows the server's message itself.
+  // Errors are NOT caught here: BookForm shows the server's message and
+  // validation details itself.
   const handleSave = async (payload) => {
     if (editingBook === null) {
       const created = await createBook(payload)

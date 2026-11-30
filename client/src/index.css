@@ -503,6 +503,13 @@ input[type='checkbox'] {
   font-size: 14px;
 }
 
+/* One line per field the server's validation refused. */
+.form-error__details,
+.notice__details {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+
 /* ---------------------------------------------------------------------------
    Pagination
    --------------------------------------------------------------------------- */

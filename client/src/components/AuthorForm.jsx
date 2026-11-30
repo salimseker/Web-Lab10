@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import ErrorMessage from './ErrorMessage.jsx'
 
 const EMPTY_VALUES = Object.freeze({ name: '', born: '' })
 
@@ -11,7 +12,7 @@ const toPayload = (values) => ({
 /**
  * Small form to add an author. The server validates the values and its
  * unique index refuses a second author with the same name (409); that
- * message is shown here.
+ * message, or the `details` of a failed validation, is shown here.
  */
 function AuthorForm({ onSubmit }) {
   const [values, setValues] = useState(EMPTY_VALUES)
@@ -23,7 +24,7 @@ function AuthorForm({ onSubmit }) {
   const handleSubmit = async (event) => {
     event.preventDefault()
     if (values.name.trim() === '') {
-      setError('Please enter the author’s name.')
+      setError({ message: 'Please enter the author’s name.' })
       return
     }
 
@@ -33,7 +34,7 @@ function AuthorForm({ onSubmit }) {
       await onSubmit(toPayload(values))
       setValues(EMPTY_VALUES)
     } catch (submitError) {
-      setError(submitError.message)
+      setError(submitError)
     } finally {
       setIsSubmitting(false)
     }
@@ -52,11 +53,7 @@ function AuthorForm({ onSubmit }) {
         </div>
       </div>
 
-      {error && (
-        <p className="form-error" role="alert">
-          {error}
-        </p>
-      )}
+      <ErrorMessage error={error} />
 
       <button type="submit" className="button" disabled={isSubmitting}>
         {isSubmitting ? 'Adding…' : 'Add author'}

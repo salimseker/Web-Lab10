@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import ErrorMessage from './ErrorMessage.jsx'
 
 /**
  * The authors with a delete button each. The server refuses to delete an
@@ -7,18 +8,18 @@ import { useState } from 'react'
  */
 function AuthorList({ authors, status, error, onDelete }) {
   const [deletingId, setDeletingId] = useState(null)
-  const [message, setMessage] = useState(null)
+  const [deleteError, setDeleteError] = useState(null)
 
   const handleDelete = async (author) => {
     if (!window.confirm(`Delete the author “${author.name}”?`)) {
       return
     }
     setDeletingId(author.id)
-    setMessage(null)
+    setDeleteError(null)
     try {
       await onDelete(author)
-    } catch (deleteError) {
-      setMessage(deleteError.message)
+    } catch (error) {
+      setDeleteError(error)
     } finally {
       setDeletingId(null)
     }
@@ -66,11 +67,7 @@ function AuthorList({ authors, status, error, onDelete }) {
         </ul>
       )}
 
-      {message && (
-        <p className="form-error" role="alert">
-          {message}
-        </p>
-      )}
+      <ErrorMessage error={deleteError} />
     </>
   )
 }

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { GENRES, RATINGS, formatGenre } from '../bookOptions.js'
+import ErrorMessage from './ErrorMessage.jsx'
 
 const EMPTY_VALUES = Object.freeze({
   title: '',
@@ -44,7 +45,8 @@ const toPayload = (values) => ({
 /**
  * Add form, or edit form when `book` is given (App remounts it with a new
  * key for each book). Only light checks happen here: the server validates
- * everything and its message is shown when it rejects the book.
+ * everything; when it rejects the book its message and the `details` of a
+ * failed validation (one line per field) are shown under the form.
  */
 function BookForm({ book, authors, authorsStatus, onSubmit, onCancel }) {
   const isEditing = book !== null
@@ -63,7 +65,7 @@ function BookForm({ book, authors, authorsStatus, onSubmit, onCancel }) {
   const handleSubmit = async (event) => {
     event.preventDefault()
     if (values.title.trim() === '' || values.author === '') {
-      setError('Please enter a title and choose an author.')
+      setError({ message: 'Please enter a title and choose an author.' })
       return
     }
 
@@ -75,7 +77,7 @@ function BookForm({ book, authors, authorsStatus, onSubmit, onCancel }) {
         setValues(EMPTY_VALUES)
       }
     } catch (submitError) {
-      setError(submitError.message)
+      setError(submitError)
     } finally {
       setIsSubmitting(false)
     }
@@ -178,11 +180,7 @@ function BookForm({ book, authors, authorsStatus, onSubmit, onCancel }) {
         </p>
       </div>
 
-      {error && (
-        <p className="form-error" role="alert">
-          {error}
-        </p>
-      )}
+      <ErrorMessage error={error} />
 
       <div className="book-form__actions">
         <button type="submit" className="button button--primary" disabled={isSubmitting}>
