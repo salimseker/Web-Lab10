@@ -119,8 +119,8 @@ select {
 }
 
 .app__aside {
-  position: sticky;
-  top: 24px;
+  display: grid;
+  gap: 24px;
 }
 
 .library {
@@ -484,6 +484,59 @@ input[type='checkbox'] {
   color: var(--danger);
   border-radius: 6px;
   font-size: 14px;
+}
+
+/* ---------------------------------------------------------------------------
+   Authors
+   --------------------------------------------------------------------------- */
+.panel {
+  display: grid;
+  gap: 14px;
+  padding: 20px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.panel h2 {
+  font-size: 18px;
+}
+
+.author-form {
+  display: grid;
+  gap: 10px;
+}
+
+.author-form__row {
+  display: grid;
+  grid-template-columns: 1fr 110px;
+  gap: 10px;
+  align-items: end;
+}
+
+.authors {
+  display: grid;
+  gap: 4px;
+  max-height: 280px;
+  overflow-y: auto;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.authors__item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+
+.button--small {
+  padding: 4px 10px;
+  font-size: 13px;
 }
 
 /* ---------------------------------------------------------------------------

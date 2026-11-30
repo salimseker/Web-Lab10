@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
+import { createAuthor, deleteAuthor } from './api/authors.js'
 import { createBook, deleteBook, replaceBook, updateBook } from './api/books.js'
 import { DEFAULT_FILTERS } from './bookOptions.js'
+import AuthorsPanel from './components/AuthorsPanel.jsx'
 import BookFilters from './components/BookFilters.jsx'
 import BookForm from './components/BookForm.jsx'
 import BookList from './components/BookList.jsx'
@@ -87,6 +89,20 @@ function App() {
     refresh()
   }
 
+  // Errors are NOT caught here: the author form and list show them (e.g. the
+  // 409 for a duplicate name or for an author who still has books).
+  const handleCreateAuthor = async (payload) => {
+    const created = await createAuthor(payload)
+    setNotice({ type: 'success', text: `Added the author “${created.name}”.` })
+    refresh()
+  }
+
+  const handleDeleteAuthor = async (author) => {
+    await deleteAuthor(author.id)
+    setNotice({ type: 'success', text: `Deleted the author “${author.name}”.` })
+    refresh()
+  }
+
   const rowProps = (book) => ({
     isBusy: pendingIds.includes(book.id),
     isEditing: editingBook?.id === book.id,
@@ -146,6 +162,14 @@ function App() {
             authorsStatus={authors.status}
             onSubmit={handleSave}
             onCancel={() => setEditingBook(null)}
+          />
+
+          <AuthorsPanel
+            authors={authors.authors}
+            status={authors.status}
+            error={authors.error}
+            onCreate={handleCreateAuthor}
+            onDelete={handleDeleteAuthor}
           />
         </aside>
       </div>
