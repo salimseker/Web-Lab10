@@ -7,6 +7,7 @@ import BookFilters from './components/BookFilters.jsx'
 import BookForm from './components/BookForm.jsx'
 import BookList from './components/BookList.jsx'
 import Notice from './components/Notice.jsx'
+import Pagination from './components/Pagination.jsx'
 import StatsPanel from './components/StatsPanel.jsx'
 import { useBooks } from './hooks/useBooks.js'
 import { useDebouncedValue } from './hooks/useDebouncedValue.js'
@@ -14,12 +15,15 @@ import { useAuthors } from './hooks/useAuthors.js'
 import { useStats } from './hooks/useStats.js'
 
 const SEARCH_DEBOUNCE_MS = 300
+// Small on purpose, so the seed data already fills two pages.
+const PAGE_SIZE = 5
 
 const hasFiltersApplied = (filters) =>
   Object.keys(DEFAULT_FILTERS).some((key) => filters[key] !== DEFAULT_FILTERS[key])
 
 function App() {
   const [filters, setFilters] = useState(DEFAULT_FILTERS)
+  const [page, setPage] = useState(1)
   const [refreshKey, setRefreshKey] = useState(0)
   const [editingBook, setEditingBook] = useState(null)
   const [pendingIds, setPendingIds] = useState([])
@@ -29,8 +33,8 @@ function App() {
   const debouncedQ = useDebouncedValue(filters.q, SEARCH_DEBOUNCE_MS)
   const { genre, author, read, sort, order } = filters
   const query = useMemo(
-    () => ({ q: debouncedQ, genre, author, read, sort, order }),
-    [debouncedQ, genre, author, read, sort, order],
+    () => ({ q: debouncedQ, genre, author, read, sort, order, limit: PAGE_SIZE, page }),
+    [debouncedQ, genre, author, read, sort, order, page],
   )
 
   const books = useBooks(query, refreshKey)
@@ -39,6 +43,22 @@ function App() {
 
   // Reloads the list (server-side filters and sort) and the statistics.
   const refresh = () => setRefreshKey((key) => key + 1)
+
+  // New filters give a new list: start again on its first page.
+  const changeFilters = (nextFilters) => {
+    setFilters(nextFilters)
+    setPage(1)
+  }
+
+  // After a change the current page can be past the end (e.g. its last book
+  // was deleted, or no longer matches the "unread" filter): go back to the
+  // last page that still has books instead of showing an empty page.
+  // This is done while rendering (React's "adjust state when data changes"
+  // pattern): React re-renders at once, before anything is painted.
+  const pageCount = Math.max(1, Math.ceil(books.total / PAGE_SIZE))
+  if (books.status === 'success' && page > pageCount) {
+    setPage(pageCount)
+  }
 
   /**
    * Runs one change for a book. The screen changes only AFTER the server
@@ -103,7 +123,9 @@ function App() {
   const handleDeleteAuthor = async (author) => {
     await deleteAuthor(author.id)
     // Do not keep filtering by an author who no longer exists.
-    setFilters((current) => (current.author === author.id ? { ...current, author: '' } : current))
+    if (filters.author === author.id) {
+      changeFilters({ ...filters, author: '' })
+    }
     setNotice({ type: 'success', text: `Deleted the author “${author.name}”.` })
     refresh()
   }
@@ -118,7 +140,7 @@ function App() {
   })
 
   const hasActiveFilters = hasFiltersApplied(filters)
-  const resetFilters = () => setFilters(DEFAULT_FILTERS)
+  const resetFilters = () => changeFilters(DEFAULT_FILTERS)
   const isRefreshing = books.status === 'loading' && books.books.length > 0
 
   return (
@@ -142,7 +164,7 @@ function App() {
           <BookFilters
             filters={filters}
             authors={authors.authors}
-            onChange={setFilters}
+            onChange={changeFilters}
             onReset={resetFilters}
             hasActiveFilters={hasActiveFilters}
           />
@@ -157,6 +179,14 @@ function App() {
             onRetry={refresh}
             onClearFilters={resetFilters}
             rowProps={rowProps}
+          />
+
+          <Pagination
+            page={page}
+            pageSize={PAGE_SIZE}
+            total={books.total}
+            isLoading={books.status === 'loading'}
+            onChange={setPage}
           />
         </section>
 

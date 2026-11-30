@@ -1,7 +1,5 @@
 import BookRow from './BookRow.jsx'
 
-const PAGE_LIMIT = 50
-
 /** The list with its loading, error and empty states. */
 function BookList({ status, books, error, hasActiveFilters, onRetry, onClearFilters, rowProps }) {
   const isFirstLoad = status === 'loading' && books.length === 0
@@ -39,16 +37,11 @@ function BookList({ status, books, error, hasActiveFilters, onRetry, onClearFilt
   }
 
   return (
-    <>
-      <ul className={`books${status === 'loading' ? ' books--stale' : ''}`} aria-busy={status === 'loading'}>
-        {books.map((book) => (
-          <BookRow key={book.id} book={book} {...rowProps(book)} />
-        ))}
-      </ul>
-      {books.length === PAGE_LIMIT && (
-        <p className="hint">Showing the first {PAGE_LIMIT} books. Narrow the search to see others.</p>
-      )}
-    </>
+    <ul className={`books${status === 'loading' ? ' books--stale' : ''}`} aria-busy={status === 'loading'}>
+      {books.map((book) => (
+        <BookRow key={book.id} book={book} {...rowProps(book)} />
+      ))}
+    </ul>
   )
 }
 
