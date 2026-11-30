@@ -6,7 +6,6 @@ export const GENRES = Object.freeze(['fiction', 'non-fiction', 'science', 'histo
 export const SORT_OPTIONS = Object.freeze([
   { value: '', label: 'Added' },
   { value: 'title', label: 'Title' },
-  { value: 'author', label: 'Author' },
   { value: 'year', label: 'Year' },
   { value: 'rating', label: 'Rating' },
 ])

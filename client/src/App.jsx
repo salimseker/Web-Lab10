@@ -66,7 +66,6 @@ function App() {
       return
     }
     runRowAction(book, 'delete', () => deleteBook(book.id), () => {
-      books.removeFromList(book.id)
       setEditingBook((current) => (current?.id === book.id ? null : current))
       setNotice({ type: 'success', text: `Deleted “${book.title}”.` })
     })

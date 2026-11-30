@@ -13,7 +13,7 @@ function BookRow({ book, isBusy, isEditing, onToggleRead, onRate, onEdit, onDele
       <div className="book__main">
         <h3 className="book__title">{book.title}</h3>
         <p className="book__meta">
-          {book.author} <span aria-hidden="true">·</span> {book.year}
+          {book.author?.name ?? 'Unknown author'} <span aria-hidden="true">·</span> {book.year}
         </p>
       </div>
 

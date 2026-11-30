@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { isAbortError } from '../api/books.js'
+import { isAbortError } from '../api/request.js'
 
 /**
  * Loads data with `load(signal)` every time `requestKey` changes.
