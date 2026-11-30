@@ -134,9 +134,11 @@ All answers are JSON. Every error has the same shape:
 | PATCH | `/api/books/:id` | 200, changes only the sent fields | 400, 404, 409 |
 | DELETE | `/api/books/:id` | 204 | 400, 404 |
 
-Every book in an answer has its author **populated**:
-`"author": { "id": "...", "name": "George Orwell", "born": 1903, ... }`.
-When creating or changing a book, `author` is sent as the author's **id**.
+Every book in an answer has its author **populated** with the author's id and
+name: `"author": { "id": "...", "name": "George Orwell" }`. (The routes call
+`populate('author', 'name')`, so the list does not carry fields it never
+shows.) When creating or changing a book, `author` is sent as the author's
+**id**.
 
 Query options of `GET /api/books` (all optional, each at most once):
 
@@ -154,7 +156,8 @@ Query options of `GET /api/books` (all optional, each at most once):
 
 `X-Total-Count` is the number of books that match the filters on **all**
 pages, so the client can work out how many pages there are. Unknown options
-are ignored.
+are ignored. With `sort=rating`, books without a rating come first in
+ascending and last in descending order (explained in section 8).
 
 ### Other
 
@@ -238,3 +241,565 @@ in `server/routes/` handles the request and uses a Mongoose model from
 (validation, bad id, duplicate key), the router's `catch` passes the error to
 `handleDatabaseError` in `server/errors.js`, which turns it into a 400 or 409
 answer.
+
+## 8. Testing evidence (curl)
+
+These are real outputs. To produce them I ran `npm run seed`, started the
+server with `npm start` and sent the requests below **in this order** (so the
+book created in request 4 is the one deleted in requests 12 and 13). The ids
+are different after every seed. The headers are shown as the server sent
+them; `Access-Control-*` and `Vary` come from the `cors` middleware.
+
+| # | Case asked for | Status |
+|---|---|---|
+| 1, 15 | `GET /api/stats` before and after a change | 200 |
+| 2 | list with a combination of query options, `X-Total-Count` | 200 |
+| 3 | one book with the populated author | 200 |
+| 4 | a new book with the `Location` header | 201 |
+| 5 | invalid body, with `details` | 400 |
+| 6 | `rating` for a book that is not read | 400 |
+| 7 / 8 | malformed id / well-formed id that does not exist | 400 / 404 |
+| 9 | author id that does not exist | 400 |
+| 10 | duplicate book | 409 |
+| 11 | deleting an author who still has books | 409 |
+| 12 → 13 | delete, then the same delete repeated | 204 → 404 |
+| 14 | the change between the two stats requests (PATCH) | 200 |
+| 16–19 | extra: repeated query option, malformed JSON, unknown route, server error | 400, 400, 404, 500 |
+| 20 | sorting by rating (see the next part) | 200 |
+
+#### 1. GET /api/stats (before any change)
+
+The statistics of the sample data, to compare with request 15.
+
+```http
+$ curl --include http://localhost:3000/api/stats
+HTTP/1.1 200 OK
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location
+Content-Type: application/json; charset=utf-8
+Content-Length: 111
+ETag: W/"6f-j+sK4cZpOwcR+B1lw/4iRUPtBgI"
+Date: Mon, 30 Nov 2026 17:12:59 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"total":9,"read":6,"unread":3,"averageRating":4.2,"byGenre":{"fantasy":3,"fiction":3,"science":2,"history":1}}
+```
+
+#### 2. 200: a list with three query options and X-Total-Count
+
+Fantasy books, newest first, two per page. The body has 2 books, but `X-Total-Count: 3` says that 3 books match the filter: the client knows there is a second page.
+
+```http
+$ curl --include 'http://localhost:3000/api/books?genre=fantasy&sort=year&order=desc&limit=2'
+HTTP/1.1 200 OK
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location
+X-Total-Count: 3
+Content-Type: application/json; charset=utf-8
+Content-Length: 575
+ETag: W/"23f-T3qaU/jqxbyU4agEB9vREl3RjU0"
+Date: Mon, 30 Nov 2026 17:12:59 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+[{"id":"6b0dae9b221312ca652f45d6","title":"A Wizard of Earthsea","author":{"id":"6b0dae9b221312ca652f45cd","name":"Ursula K. Le Guin"},"year":1968,"genre":"fantasy","read":true,"rating":null,"tags":[],"createdAt":"2026-11-30T17:12:59.084Z","updatedAt":"2026-11-30T17:12:59.084Z"},{"id":"6b0dae9b221312ca652f45d0","title":"The Fellowship of the Ring","author":{"id":"6b0dae9b221312ca652f45c8","name":"J.R.R. Tolkien"},"year":1954,"genre":"fantasy","read":true,"rating":4,"tags":["classic","epic"],"createdAt":"2026-11-30T17:12:59.084Z","updatedAt":"2026-11-30T17:12:59.084Z"}]
+```
+
+#### 3. 200: one book with its author populated
+
+In the database the book only stores the author's id (see `db.books.findOne()` below); `populate` replaced it with the author's `id` and `name` (the route asks only for `name`).
+
+```http
+$ curl --include http://localhost:3000/api/books/6b0dae9b221312ca652f45d1
+HTTP/1.1 200 OK
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location
+Content-Type: application/json; charset=utf-8
+Content-Length: 275
+ETag: W/"113-H7g/MpkZndPRye0LmhCVSIfYoMs"
+Date: Mon, 30 Nov 2026 17:12:59 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"id":"6b0dae9b221312ca652f45d1","title":"1984","author":{"id":"6b0dae9b221312ca652f45c9","name":"George Orwell"},"year":1949,"genre":"fiction","read":true,"rating":5,"tags":["classic","dystopia"],"createdAt":"2026-11-30T17:12:59.084Z","updatedAt":"2026-11-30T17:12:59.084Z"}
+```
+
+#### 4. 201: a new book, with the Location header
+
+The tags are saved trimmed and in lower case (`" Classic "` became `"classic"`), `read` and `rating` got their defaults, and `Location` gives the address of the new book.
+
+```http
+$ curl --include -X POST -H 'Content-Type: application/json' -d '{"title":"Foundation","author":"6b0dae9b221312ca652f45ce","year":1951,"genre":"fiction","tags":["Space"," Classic "]}' http://localhost:3000/api/books
+HTTP/1.1 201 Created
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location
+Location: /api/books/6b0dae9b485b3008abbb4e45
+Content-Type: application/json; charset=utf-8
+Content-Length: 281
+ETag: W/"119-m2pDsK+Jy++t0Eal5/mErelMa5E"
+Date: Mon, 30 Nov 2026 17:12:59 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"id":"6b0dae9b485b3008abbb4e45","title":"Foundation","author":{"id":"6b0dae9b221312ca652f45ce","name":"Isaac Asimov"},"year":1951,"genre":"fiction","read":false,"rating":null,"tags":["space","classic"],"createdAt":"2026-11-30T17:12:59.273Z","updatedAt":"2026-11-30T17:12:59.273Z"}
+```
+
+#### 5. 400: an invalid body, with details
+
+Mongoose checks every field and reports all failures at once; `errors.js` turns the `ValidationError` into one message per field.
+
+```http
+$ curl --include -X POST -H 'Content-Type: application/json' -d '{"title":"  ","author":"6b0dae9b221312ca652f45ce","year":3000,"genre":"poetry","tags":["a","b","c","d","e","f"]}' http://localhost:3000/api/books
+HTTP/1.1 400 Bad Request
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location
+Content-Type: application/json; charset=utf-8
+Content-Length: 206
+ETag: W/"ce-vqj3fAHHUYiI1oBGuCfBvrp1iy8"
+Date: Mon, 30 Nov 2026 17:12:59 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"error":"Validation failed","details":["Title is required","Year cannot be later than 2026","Genre must be one of: fiction, non-fiction, science, history, fantasy, other","A book can have at most 5 tags"]}
+```
+
+#### 6. 400: a rating for a book that is not read
+
+The rating validator is a regular `function`, so it can read `this.read` from the same document.
+
+```http
+$ curl --include -X POST -H 'Content-Type: application/json' -d '{"title":"I, Robot","author":"6b0dae9b221312ca652f45ce","year":1950,"read":false,"rating":4}' http://localhost:3000/api/books
+HTTP/1.1 400 Bad Request
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location
+Content-Type: application/json; charset=utf-8
+Content-Length: 92
+ETag: W/"5c-jN2rXDgmvNIqaMOWKMEQ74vHfac"
+Date: Mon, 30 Nov 2026 17:12:59 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"error":"Validation failed","details":["Only a book that has been read can have a rating"]}
+```
+
+#### 7. 400: a malformed id
+
+`abc` cannot be an ObjectId, so the route answers 400 before asking the database.
+
+```http
+$ curl --include http://localhost:3000/api/books/abc
+HTTP/1.1 400 Bad Request
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location
+Content-Type: application/json; charset=utf-8
+Content-Length: 42
+ETag: W/"2a-IKJG/+BarVjXzv8JlDwR8wQ8wlw"
+Date: Mon, 30 Nov 2026 17:12:59 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"error":"\"abc\" is not a valid book id"}
+```
+
+#### 8. 404: a well-formed id that does not exist
+
+The id has the right format (24 hex characters), the database is asked, and no book has it.
+
+```http
+$ curl --include http://localhost:3000/api/books/6750f1c2a1b2c3d4e5f60718
+HTTP/1.1 404 Not Found
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location
+Content-Type: application/json; charset=utf-8
+Content-Length: 59
+ETag: W/"3b-oWLawPoxBWncduan0aMeU+6Q6m4"
+Date: Mon, 30 Nov 2026 17:12:59 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"error":"Book with id 6750f1c2a1b2c3d4e5f60718 not found"}
+```
+
+#### 9. 400: a book with an author id that does not exist
+
+A reference is not checked by MongoDB itself, so the route looks the author up before saving.
+
+```http
+$ curl --include -X POST -H 'Content-Type: application/json' -d '{"title":"Ghost Book","author":"6750f1c2a1b2c3d4e5f60718","year":2000}' http://localhost:3000/api/books
+HTTP/1.1 400 Bad Request
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location
+Content-Type: application/json; charset=utf-8
+Content-Length: 97
+ETag: W/"61-fvQ8P0aCVIjRLioNXVTJYwo3llU"
+Date: Mon, 30 Nov 2026 17:12:59 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"error":"Author \"6750f1c2a1b2c3d4e5f60718\" does not exist: send the id of an existing author"}
+```
+
+#### 10. 409: a duplicate book
+
+Frank Herbert already has "Dune". The title is sent in lower case: the unique index on `{ author, title }` has a case-insensitive collation, so MongoDB still refuses it with error code 11000.
+
+```http
+$ curl --include -X POST -H 'Content-Type: application/json' -d '{"title":"dune","author":"6b0dae9b221312ca652f45ca","year":1965}' http://localhost:3000/api/books
+HTTP/1.1 409 Conflict
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location
+Content-Type: application/json; charset=utf-8
+Content-Length: 88
+ETag: W/"58-KPEKYjRc3K2Ev5mp/OYigKhRQ4g"
+Date: Mon, 30 Nov 2026 17:12:59 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"error":"This author already has a book with this title (upper/lower case is ignored)"}
+```
+
+#### 11. 409: deleting an author who still has books
+
+George Orwell has two books, so the author is not deleted (otherwise those books would point to an author that no longer exists).
+
+```http
+$ curl --include -X DELETE http://localhost:3000/api/authors/6b0dae9b221312ca652f45c9
+HTTP/1.1 409 Conflict
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location
+Content-Type: application/json; charset=utf-8
+Content-Length: 76
+ETag: W/"4c-WTMphLErOYPNRjsZFx3CxJcqWgI"
+Date: Mon, 30 Nov 2026 17:12:59 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"error":"Cannot delete George Orwell: they still have 2 books in the list"}
+```
+
+#### 12. 204: deleting a book
+
+The book created in request 4 is deleted. 204 has no body.
+
+```http
+$ curl --include -X DELETE http://localhost:3000/api/books/6b0dae9b485b3008abbb4e45
+HTTP/1.1 204 No Content
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location
+Date: Mon, 30 Nov 2026 17:12:59 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+
+```
+
+#### 13. 404: the same delete repeated
+
+The book is gone, so the second delete finds nothing.
+
+```http
+$ curl --include -X DELETE http://localhost:3000/api/books/6b0dae9b485b3008abbb4e45
+HTTP/1.1 404 Not Found
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location
+Content-Type: application/json; charset=utf-8
+Content-Length: 59
+ETag: W/"3b-LRJnhW0QFCprK6HZJaDOMBKXrVY"
+Date: Mon, 30 Nov 2026 17:12:59 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"error":"Book with id 6b0dae9b485b3008abbb4e45 not found"}
+```
+
+#### 14. 200: a change (PATCH)
+
+Animal Farm is marked as read and rated. Only the sent fields change; `updatedAt` is set again by `timestamps`.
+
+```http
+$ curl --include -X PATCH -H 'Content-Type: application/json' -d '{"read":true,"rating":5}' http://localhost:3000/api/books/6b0dae9b221312ca652f45d2
+HTTP/1.1 200 OK
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location
+Content-Type: application/json; charset=utf-8
+Content-Length: 262
+ETag: W/"106-BILyBuWbR5R/jzebY9axC9MnXJU"
+Date: Mon, 30 Nov 2026 17:12:59 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"id":"6b0dae9b221312ca652f45d2","title":"Animal Farm","author":{"id":"6b0dae9b221312ca652f45c9","name":"George Orwell"},"year":1945,"genre":"fiction","read":true,"rating":5,"tags":[],"createdAt":"2026-11-30T17:12:59.084Z","updatedAt":"2026-11-30T17:12:59.445Z"}
+```
+
+#### 15. GET /api/stats (after the change)
+
+Compared with request 1: `read` went from 6 to 7, `unread` from 3 to 2, and the average rating from 4.2 to 4.3 (the ratings now add up to 26 over 6 rated books instead of 21 over 5).
+
+```http
+$ curl --include http://localhost:3000/api/stats
+HTTP/1.1 200 OK
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location
+Content-Type: application/json; charset=utf-8
+Content-Length: 111
+ETag: W/"6f-yyyQYclqk5qCrFawUxh173SQTCo"
+Date: Mon, 30 Nov 2026 17:12:59 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"total":9,"read":7,"unread":2,"averageRating":4.3,"byGenre":{"fantasy":3,"fiction":3,"science":2,"history":1}}
+```
+
+#### 16. 400: a query option sent twice
+
+The server does not guess which value was meant.
+
+```http
+$ curl --include 'http://localhost:3000/api/books?genre=fiction&genre=history'
+HTTP/1.1 400 Bad Request
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location
+Content-Type: application/json; charset=utf-8
+Content-Length: 83
+ETag: W/"53-4cNwmR3pVzG4ct60KlfqfdRz9WU"
+Date: Mon, 30 Nov 2026 17:12:59 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"error":"Query parameter \"genre\" was sent more than once; send it at most once"}
+```
+
+#### 17. 400: malformed JSON
+
+`express.json()` cannot parse the body; the error middleware answers JSON instead of Express's HTML error page.
+
+```http
+$ curl --include -X POST -H 'Content-Type: application/json' -d '{"title": "Broken",' http://localhost:3000/api/books
+HTTP/1.1 400 Bad Request
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location
+Content-Type: application/json; charset=utf-8
+Content-Length: 122
+ETag: W/"7a-0Cj1tAxdfs9C7SyCEU8tr2wq+K4"
+Date: Mon, 30 Nov 2026 17:12:59 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"error":"Request body is not valid JSON: Expected double-quoted property name in JSON at position 19 (line 1 column 20)"}
+```
+
+#### 18. 404: an /api path that matches no route
+
+The 404 fallback is registered after all routers, so it only answers when nothing else matched.
+
+```http
+$ curl --include http://localhost:3000/api/nothing-here
+HTTP/1.1 404 Not Found
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location
+Content-Type: application/json; charset=utf-8
+Content-Length: 21
+ETag: W/"15-bm7tJgu8FHlq5QU+Y6gDxOGPfRc"
+Date: Mon, 30 Nov 2026 17:12:59 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"error":"Not found"}
+```
+
+#### 19. 500: an unexpected error
+
+`/api/crash` throws on purpose. The server logs the full error in its terminal; the client only gets a short message.
+
+```http
+$ curl --include http://localhost:3000/api/crash
+HTTP/1.1 500 Internal Server Error
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location
+Content-Type: application/json; charset=utf-8
+Content-Length: 32
+ETag: W/"20-cI8B1wZuBEyTE5ClDvphKZx7wd0"
+Date: Mon, 30 Nov 2026 17:12:59 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"error":"Something went wrong"}
+```
+
+#### 20. Sorting by rating: unrated books come first in ascending order
+
+See "Where do books without a rating appear?" below.
+
+```http
+$ curl --include 'http://localhost:3000/api/books?sort=rating&order=asc&limit=4'
+HTTP/1.1 200 OK
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location
+X-Total-Count: 9
+Content-Type: application/json; charset=utf-8
+Content-Length: 1140
+ETag: W/"474-lw/V9U0uFG/d6zMQen7WpACiS14"
+Date: Mon, 30 Nov 2026 17:12:59 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+[{"id":"6b0dae9b221312ca652f45d5","title":"Sapiens","author":{"id":"6b0dae9b221312ca652f45cc","name":"Yuval Noah Harari"},"year":2011,"genre":"history","read":false,"rating":null,"tags":["humanity"],"createdAt":"2026-11-30T17:12:59.084Z","updatedAt":"2026-11-30T17:12:59.084Z"},{"id":"6b0dae9b221312ca652f45d6","title":"A Wizard of Earthsea","author":{"id":"6b0dae9b221312ca652f45cd","name":"Ursula K. Le Guin"},"year":1968,"genre":"fantasy","read":true,"rating":null,"tags":[],"createdAt":"2026-11-30T17:12:59.084Z","updatedAt":"2026-11-30T17:12:59.084Z"},{"id":"6b0dae9b221312ca652f45d7","title":"The Left Hand of Darkness","author":{"id":"6b0dae9b221312ca652f45cd","name":"Ursula K. Le Guin"},"year":1969,"genre":"science","read":false,"rating":null,"tags":[],"createdAt":"2026-11-30T17:12:59.084Z","updatedAt":"2026-11-30T17:12:59.084Z"},{"id":"6b0dae9b221312ca652f45d4","title":"A Brief History of Time","author":{"id":"6b0dae9b221312ca652f45cb","name":"Stephen Hawking"},"year":1988,"genre":"science","read":true,"rating":3,"tags":["physics","cosmology"],"createdAt":"2026-11-30T17:12:59.084Z","updatedAt":"2026-11-30T17:12:59.084Z"}]
+```
+
+### Where do books without a rating appear?
+
+When sorting by `rating`, books **without a rating come first** with
+`order=asc` (request 20: Sapiens, A Wizard of Earthsea and The Left Hand of
+Darkness, all `"rating": null`, before the 3-star book) and **last** with
+`order=desc`. The server does nothing special for this: it is MongoDB's sort
+order. When MongoDB compares values of different types, `null` (and a missing
+field) is **smaller than any number**, so ascending puts it first and
+descending puts it last. Books with the same rating (for example the three
+`null`s) are ordered by `_id`, the second sort key, so the order never changes
+between two requests and no book can show up on two pages.
+
+
+## 9. The database seen from mongosh
+
+Run inside the container with `docker compose exec mongo mongosh readinglist`,
+right after the requests above (same seed, so the ids match).
+
+### `db.books.findOne()`
+
+```js
+readinglist> db.books.findOne()
+{
+  _id: ObjectId('6b0dae9b221312ca652f45cf'),
+  title: 'The Hobbit',
+  author: ObjectId('6b0dae9b221312ca652f45c8'),
+  year: 1937,
+  genre: 'fantasy',
+  read: true,
+  rating: 5,
+  tags: [ 'classic', 'adventure', 'dragons' ],
+  __v: 0,
+  createdAt: ISODate('2026-11-30T17:12:59.084Z'),
+  updatedAt: ISODate('2026-11-30T17:12:59.084Z')
+}
+```
+
+- The **author is stored as an `ObjectId`** only: no name, no birth year. It
+  is the same value as Tolkien's `_id` in the next output. The name in the API
+  answers comes from `populate`, which runs a second query on `authors`.
+- The **tags are embedded**: a plain array of strings inside the book.
+- This is the raw document, so it still has `_id` and `__v` (the version key
+  Mongoose adds). The API hides them with the `toJSON` transform and sends
+  `id` instead.
+- `createdAt` and `updatedAt` were added by `timestamps: true`.
+
+### `db.authors.findOne()`
+
+```js
+readinglist> db.authors.findOne()
+{
+  _id: ObjectId('6b0dae9b221312ca652f45c8'),
+  name: 'J.R.R. Tolkien',
+  born: 1892,
+  __v: 0,
+  createdAt: ISODate('2026-11-30T17:12:59.077Z'),
+  updatedAt: ISODate('2026-11-30T17:12:59.077Z')
+}
+```
+
+An author document knows nothing about its books: the link only goes from
+book to author. To find an author's books the server asks
+`Book.countDocuments({ author: id })` (used before deleting an author) or
+`Book.find({ author: id })` (the `?author=` filter).
+
+### `db.books.getIndexes()`
+
+```js
+readinglist> db.books.getIndexes()
+[
+  { v: 2, key: { _id: 1 }, name: '_id_' },
+  {
+    v: 2,
+    key: { author: 1, title: 1 },
+    name: 'author_1_title_1',
+    unique: true,
+    collation: {
+      locale: 'en',
+      caseLevel: false,
+      caseFirst: 'off',
+      strength: 2,
+      numericOrdering: false,
+      alternate: 'non-ignorable',
+      maxVariable: 'punct',
+      normalization: false,
+      backwards: false,
+      version: '57.1'
+    }
+  }
+]
+```
+
+- `_id_` is the index every collection has.
+- `author_1_title_1` is **my unique index**: the pair (author, title) must be
+  unique, so two authors can both have a book called "Collected Poems", but
+  one author cannot have the same title twice.
+- `collation` with `strength: 2` compares letters **without case**: "Dune"
+  and "dune" count as equal, which is why request 10 got a 409. MongoDB
+  filled in the other collation options with their defaults.
+- Mongoose created this index when the server started (`Book.init()` in
+  `server.js` waits for it before `listen`), from
+  `bookSchema.index({ author: 1, title: 1 }, { unique: true, collation: ... })`.
+
+The authors collection has its own unique index on `name`, from
+`unique: true` in the schema:
+
+```js
+readinglist> db.authors.getIndexes()
+[
+  { v: 2, key: { _id: 1 }, name: '_id_' },
+  { v: 2, key: { name: 1 }, name: 'name_1', unique: true }
+]
+```
+
+It has no collation, so this one **is** case-sensitive: "George Orwell" and
+"george orwell" would be two different authors.
