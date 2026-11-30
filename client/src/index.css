@@ -301,7 +301,7 @@ input[type='checkbox'] {
    --------------------------------------------------------------------------- */
 .filters {
   display: grid;
-  grid-template-columns: minmax(150px, 1.4fr) repeat(3, minmax(0, 1fr)) minmax(124px, 1fr) auto;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
   gap: 12px;
   align-items: end;
 }
@@ -364,6 +364,23 @@ input[type='checkbox'] {
   display: flex;
   gap: 4px;
   justify-content: flex-end;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chip {
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--ink-muted);
+  font-size: 12px;
 }
 
 .tag {

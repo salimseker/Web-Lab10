@@ -15,6 +15,15 @@ function BookRow({ book, isBusy, isEditing, onToggleRead, onRate, onEdit, onDele
         <p className="book__meta">
           {book.author?.name ?? 'Unknown author'} <span aria-hidden="true">·</span> {book.year}
         </p>
+        {book.tags.length > 0 && (
+          <ul className="chips" aria-label="Tags">
+            {book.tags.map((tag) => (
+              <li key={tag} className="chip">
+                #{tag}
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
       <span className={`tag tag--${book.genre}`}>{formatGenre(book.genre)}</span>

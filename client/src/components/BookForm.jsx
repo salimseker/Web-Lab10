@@ -8,8 +8,16 @@ const EMPTY_VALUES = Object.freeze({
   genre: 'fiction',
   read: false,
   rating: '',
-  tags: [],
+  tags: '',
 })
+
+// "Classic, space , " -> ["Classic", "space"]. The server trims the tags,
+// makes them lower case and checks the rules (at most 5, 1 to 20 characters).
+const toTagList = (text) =>
+  text
+    .split(',')
+    .map((tag) => tag.trim())
+    .filter((tag) => tag !== '')
 
 // Form fields hold strings; the API expects numbers, ids and null.
 // `author` holds the chosen author's id ('' = none chosen yet).
@@ -20,7 +28,7 @@ const toFormValues = (book) => ({
   genre: book.genre,
   read: book.read,
   rating: book.rating === null ? '' : String(book.rating),
-  tags: book.tags,
+  tags: book.tags.join(', '),
 })
 
 const toPayload = (values) => ({
@@ -30,8 +38,7 @@ const toPayload = (values) => ({
   genre: values.genre,
   read: values.read,
   rating: values.rating === '' ? null : Number(values.rating),
-  // PUT replaces the whole book: send the tags back so they are kept.
-  tags: values.tags,
+  tags: toTagList(values.tags),
 })
 
 /**
@@ -155,6 +162,20 @@ function BookForm({ book, authors, authorsStatus, onSubmit, onCancel }) {
             ))}
           </select>
         </div>
+      </div>
+
+      <div className="field">
+        <label htmlFor="book-tags">Tags</label>
+        <input
+          id="book-tags"
+          value={values.tags}
+          onChange={(event) => setField('tags', event.target.value)}
+          placeholder="classic, adventure"
+          aria-describedby="book-tags-hint"
+        />
+        <p id="book-tags-hint" className="hint">
+          Separate tags with commas (at most 5).
+        </p>
       </div>
 
       {error && (

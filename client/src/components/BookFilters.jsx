@@ -4,7 +4,7 @@ import { GENRES, SORT_OPTIONS, formatGenre } from '../bookOptions.js'
  * Search, filter and sort controls. Each change creates a NEW filters
  * object; App turns it into a query string and asks the server again.
  */
-function BookFilters({ filters, onChange, onReset, hasActiveFilters }) {
+function BookFilters({ filters, authors, onChange, onReset, hasActiveFilters }) {
   const update = (field) => (event) => onChange({ ...filters, [field]: event.target.value })
 
   return (
@@ -14,7 +14,7 @@ function BookFilters({ filters, onChange, onReset, hasActiveFilters }) {
         <input
           id="filter-q"
           type="search"
-          placeholder="Title or author"
+          placeholder="Search in titles"
           value={filters.q}
           onChange={update('q')}
           autoComplete="off"
@@ -28,6 +28,18 @@ function BookFilters({ filters, onChange, onReset, hasActiveFilters }) {
           {GENRES.map((genre) => (
             <option key={genre} value={genre}>
               {formatGenre(genre)}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div className="field">
+        <label htmlFor="filter-author">Author</label>
+        <select id="filter-author" value={filters.author} onChange={update('author')}>
+          <option value="">All authors</option>
+          {authors.map((author) => (
+            <option key={author.id} value={author.id}>
+              {author.name}
             </option>
           ))}
         </select>

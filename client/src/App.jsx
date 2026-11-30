@@ -27,8 +27,11 @@ function App() {
 
   // Typing in the search box waits a moment; the other controls apply at once.
   const debouncedQ = useDebouncedValue(filters.q, SEARCH_DEBOUNCE_MS)
-  const { genre, read, sort, order } = filters
-  const query = useMemo(() => ({ q: debouncedQ, genre, read, sort, order }), [debouncedQ, genre, read, sort, order])
+  const { genre, author, read, sort, order } = filters
+  const query = useMemo(
+    () => ({ q: debouncedQ, genre, author, read, sort, order }),
+    [debouncedQ, genre, author, read, sort, order],
+  )
 
   const books = useBooks(query, refreshKey)
   const stats = useStats(refreshKey)
@@ -99,6 +102,8 @@ function App() {
 
   const handleDeleteAuthor = async (author) => {
     await deleteAuthor(author.id)
+    // Do not keep filtering by an author who no longer exists.
+    setFilters((current) => (current.author === author.id ? { ...current, author: '' } : current))
     setNotice({ type: 'success', text: `Deleted the author “${author.name}”.` })
     refresh()
   }
@@ -120,7 +125,7 @@ function App() {
     <div className="app">
       <header className="app__header">
         <h1>Reading List</h1>
-        <p className="hint">Everything here is stored by the API server; a server restart brings back the seed books.</p>
+        <p className="hint">Your books and authors are stored in MongoDB, so they are still here after a restart.</p>
       </header>
 
       <StatsPanel status={stats.status} stats={stats.stats} error={stats.error} />
@@ -136,6 +141,7 @@ function App() {
 
           <BookFilters
             filters={filters}
+            authors={authors.authors}
             onChange={setFilters}
             onReset={resetFilters}
             hasActiveFilters={hasActiveFilters}

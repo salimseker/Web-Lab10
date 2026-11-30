@@ -15,6 +15,7 @@ export const RATINGS = Object.freeze([1, 2, 3, 4, 5])
 export const DEFAULT_FILTERS = Object.freeze({
   q: '',
   genre: '',
+  author: '',
   read: '',
   sort: '',
   order: 'asc',
