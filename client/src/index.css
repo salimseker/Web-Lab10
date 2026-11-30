@@ -126,6 +126,9 @@ select {
 .library {
   display: grid;
   gap: var(--gap);
+  /* The book rows and filters below look at THIS width (container queries),
+     not the window's: next to the form the list can be narrow on a laptop. */
+  container-type: inline-size;
 }
 
 .library__head {
@@ -299,11 +302,20 @@ input[type='checkbox'] {
 /* ---------------------------------------------------------------------------
    Filters
    --------------------------------------------------------------------------- */
+/* Two rows of four: [search search genre author] [status sort order reset]. */
 .filters {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
   align-items: end;
+}
+
+.field--search {
+  grid-column: span 2;
+}
+
+.filters > .button {
+  justify-self: start;
 }
 
 /* ---------------------------------------------------------------------------
@@ -581,18 +593,6 @@ input[type='checkbox'] {
    Responsive
    --------------------------------------------------------------------------- */
 @media (max-width: 1000px) {
-  .filters {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .field--search {
-    grid-column: 1 / -1;
-  }
-
-  .filters > .button {
-    justify-self: start;
-  }
-
   .stats {
     grid-template-columns: 1fr;
   }
@@ -601,10 +601,6 @@ input[type='checkbox'] {
 @media (max-width: 860px) {
   .app__body {
     grid-template-columns: 1fr;
-  }
-
-  .app__aside {
-    position: static;
   }
 }
 
@@ -624,6 +620,18 @@ input[type='checkbox'] {
 
   .stats__numbers dd {
     font-size: 22px;
+  }
+}
+
+/* A narrow book list (phone, or a laptop with the form beside it):
+   each row stacks into three lines instead of five columns. */
+@container (max-width: 640px) {
+  .filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .field--search {
+    grid-column: 1 / -1;
   }
 
   .book {
