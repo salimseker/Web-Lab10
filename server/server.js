@@ -6,7 +6,7 @@ import { Book } from './models/Book.js';
 import { sendError } from './errors.js';
 import { authorsRouter } from './routes/authors.js';
 import { booksRouter } from './routes/books.js';
-import * as booksStore from './booksStore.js';
+import { statsRouter } from './routes/stats.js';
 
 // ---------------------------------------------------------------------------
 // Configuration (from environment variables, with safe local defaults)
@@ -42,12 +42,9 @@ app.use('/api/authors', authorsRouter);
 app.use('/api/books', booksRouter);
 
 // ---------------------------------------------------------------------------
-// Routes: /api/stats (computed from the current data on every request)
+// Routes: /api/stats (in routes/stats.js, computed on every request)
 // ---------------------------------------------------------------------------
-app.get('/api/stats', async (req, res) => {
-  const stats = await booksStore.getStats();
-  res.json(stats);
-});
+app.use('/api/stats', statsRouter);
 
 // ---------------------------------------------------------------------------
 // Demo route: throws inside an async handler on purpose. Express 5 catches
