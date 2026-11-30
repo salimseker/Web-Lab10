@@ -8,25 +8,30 @@ const EMPTY_VALUES = Object.freeze({
   genre: 'fiction',
   read: false,
   rating: '',
+  tags: [],
 })
 
-// Form fields hold strings; the API expects numbers and null.
+// Form fields hold strings; the API expects numbers, ids and null.
+// `author` holds the chosen author's id ('' = none chosen yet).
 const toFormValues = (book) => ({
   title: book.title,
-  author: book.author,
+  author: book.author?.id ?? '',
   year: String(book.year),
   genre: book.genre,
   read: book.read,
   rating: book.rating === null ? '' : String(book.rating),
+  tags: book.tags,
 })
 
 const toPayload = (values) => ({
   title: values.title,
-  author: values.author,
+  author: values.author === '' ? null : values.author,
   year: values.year.trim() === '' ? null : Number(values.year),
   genre: values.genre,
   read: values.read,
   rating: values.rating === '' ? null : Number(values.rating),
+  // PUT replaces the whole book: send the tags back so they are kept.
+  tags: values.tags,
 })
 
 /**
@@ -34,7 +39,7 @@ const toPayload = (values) => ({
  * key for each book). Only light checks happen here: the server validates
  * everything and its message is shown when it rejects the book.
  */
-function BookForm({ book, onSubmit, onCancel }) {
+function BookForm({ book, authors, authorsStatus, onSubmit, onCancel }) {
   const isEditing = book !== null
   const [values, setValues] = useState(isEditing ? toFormValues(book) : EMPTY_VALUES)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -50,8 +55,8 @@ function BookForm({ book, onSubmit, onCancel }) {
 
   const handleSubmit = async (event) => {
     event.preventDefault()
-    if (values.title.trim() === '' || values.author.trim() === '') {
-      setError('Please enter a title and an author.')
+    if (values.title.trim() === '' || values.author === '') {
+      setError('Please enter a title and choose an author.')
       return
     }
 
@@ -86,12 +91,22 @@ function BookForm({ book, onSubmit, onCancel }) {
 
       <div className="field">
         <label htmlFor="book-author">Author</label>
-        <input
+        <select
           id="book-author"
           value={values.author}
           onChange={(event) => setField('author', event.target.value)}
-          maxLength={100}
-        />
+          disabled={authorsStatus === 'loading' && authors.length === 0}
+        >
+          <option value="">{authorsStatus === 'error' ? 'Could not load the authors' : 'Choose an author…'}</option>
+          {authors.map((author) => (
+            <option key={author.id} value={author.id}>
+              {author.name}
+            </option>
+          ))}
+        </select>
+        {authorsStatus === 'success' && authors.length === 0 && (
+          <p className="hint">There are no authors yet: add one first.</p>
+        )}
       </div>
 
       <div className="book-form__row">

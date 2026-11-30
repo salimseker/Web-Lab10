@@ -8,6 +8,7 @@ import Notice from './components/Notice.jsx'
 import StatsPanel from './components/StatsPanel.jsx'
 import { useBooks } from './hooks/useBooks.js'
 import { useDebouncedValue } from './hooks/useDebouncedValue.js'
+import { useAuthors } from './hooks/useAuthors.js'
 import { useStats } from './hooks/useStats.js'
 
 const SEARCH_DEBOUNCE_MS = 300
@@ -29,6 +30,7 @@ function App() {
 
   const books = useBooks(query, refreshKey)
   const stats = useStats(refreshKey)
+  const authors = useAuthors(refreshKey)
 
   // Reloads the list (server-side filters and sort) and the statistics.
   const refresh = () => setRefreshKey((key) => key + 1)
@@ -140,6 +142,8 @@ function App() {
           <BookForm
             key={editingBook?.id ?? 'new'}
             book={editingBook}
+            authors={authors.authors}
+            authorsStatus={authors.status}
             onSubmit={handleSave}
             onCancel={() => setEditingBook(null)}
           />
