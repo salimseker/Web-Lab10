@@ -803,3 +803,244 @@ readinglist> db.authors.getIndexes()
 
 It has no collation, so this one **is** case-sensitive: "George Orwell" and
 "george orwell" would be two different authors.
+
+## 10. Reasoning questions
+
+### 1. Persistence
+
+**Experiment.** I seeded the database, added one more book ("Foundation") through
+the API, and checked `GET /api/stats` and `GET /api/authors` after each step
+(without seeding again):
+
+| Step | Books | Authors |
+|---|---|---|
+| before | 10 | 7 |
+| stop and start the server (`npm start`) | 10 | 7 |
+| `docker compose down`, then `docker compose up -d` | 10 | 7 |
+| `docker compose down -v`, then `docker compose up -d` | **0** | **0** |
+
+Restarting the server changes nothing, because the data is in MongoDB and
+not in the server's memory any more. `docker compose down` removes the
+container, but the data survives, because of the `volumes:` part of
+`compose.yaml`: `mongo-data:/data/db` keeps MongoDB's files in a **named
+volume** that lives outside the container, and the new container mounts the
+same volume. `down -v` also deletes that volume (Compose printed
+`Volume assignment-10_mongo-data Removed`), so the next container started
+with an empty database. One detail: even in the empty database,
+`db.books.getIndexes()` showed `author_1_title_1` again, because the server
+recreates the indexes when it starts (`Book.init()`).
+
+### 2. `unique`
+
+**Experiment.** In a scratch script I called `Book.create()` twice with the same
+author and title. The second call failed with:
+
+```
+name: MongoServerError
+code: 11000
+message: E11000 duplicate key error collection: readinglist_scratch.books index: author_1_title_1 collation: { locale: "en", ... strength: 2, ... } dup key: { author: ObjectId('6b0db90ef6a0639f5e80286d'), title: "CollationKey(0x2f5143310108)" }
+keyPattern: { author: 1, title: 1 }
+```
+
+It is a `MongoServerError` from the **database**, not a Mongoose
+`ValidationError`. `unique` is not a validator: it only tells Mongoose to
+create a unique **index**, and the check happens inside MongoDB when the
+document is written (a validator running before the write could not prevent
+two requests arriving at the same time). In `server/errors.js`,
+`translateDatabaseError` looks for `error.code === 11000` and answers `409`;
+it uses `keyPattern` to choose the message (title index or name index).
+
+### 3. Update validators
+
+**Experiment.** In a scratch script:
+
+| What I ran | Result |
+|---|---|
+| `findByIdAndUpdate(id, { year: 3000 })`, no options | **saved**: year 3000 in the database, no error |
+| same with `runValidators: true` | `ValidationError: Year cannot be later than 2026`, nothing saved |
+| `findByIdAndUpdate(id, { rating: 5 }, { runValidators: true })` on a book that **is read** | `ValidationError: Only a book that has been read can have a rating`, a **wrong** rejection |
+| `findById` → `set({ rating: 5 })` → `save()` on the same book | saved, rating 5 |
+
+By default `findByIdAndUpdate` sends the update straight to MongoDB and
+skips the schema validators. `runValidators: true` fixes the simple rules,
+but it validates only the fields in the update, and inside an update
+validator `this` is **not the document**. I logged it: during `save()`
+`this` was the model document with `this.read = true`, but during the
+update it was a `Query`, and `this.read` was the Query's `read()`
+**function**. So my rating rule, which needs `this.read`, cannot work
+there. With find → change → `save()`, Mongoose has the whole document, runs
+every validator with the right `this`, and only then writes.
+
+### 4. Not found vs invalid
+
+A **malformed** id is a value that cannot be an ObjectId at all, like `abc`.
+A **well-formed** id has the right format (24 hex characters), but no
+document has it. In my scratch script `Book.findById('abc')` threw a
+`CastError` ("Cast to ObjectId failed for value "abc""), while
+`Book.findById('6750f1c2a1b2c3d4e5f60718')` simply returned `null`. My API
+checks the id first (`readIdParam` in `routes/common.js`) and answers
+**400** for a malformed one without asking the database. For a well-formed
+one it asks, and answers **404** when the result is `null` (requests 7 and 8
+in section 8).
+
+### 5. Embedding vs referencing
+
+The tags are **embedded** because they belong to one book only: they are
+short strings with no data of their own, there are at most five, and they
+are always read together with the book. The author is **referenced**
+because many books share one author, and an author has data of their own
+(`born`) and is listed, added and deleted on their own: with a reference a
+change to the author is made in one place, not copied into every book. If
+tags became real objects, for example with a description and a colour, or
+renaming a tag had to change it on every book, I would move them into a
+`tags` collection and reference them like the author.
+
+### 6. Integrity and `populate`
+
+**Experiment.** I temporarily switched off the book count check in
+`DELETE /api/authors/:id` (then restored the file with `git checkout`).
+Deleting George Orwell now answered **204**. Then:
+
+- `GET /api/books/<1984 id>` answered 200 with **`"author": null`**.
+- In mongosh the book still had `author: ObjectId('6b0db943e2bbbaade66318eb')`,
+  the id of an author that no longer exists.
+- `GET /api/books?author=<Orwell's old id>` still found **2** books.
+
+MongoDB does not check references between collections, so nothing stopped
+the delete. `populate` looked for the author, found nothing, and put `null`
+in its place. The book is still in the list and the stats, but its author is
+gone (the client would print "Unknown author"). That is why the check returns
+409.
+
+**What `populate` sends for ten books:** with `mongoose.set('debug', true)`
+I saw exactly **two** queries, not eleven:
+
+```
+Mongoose: books.find({}, { limit: 10 })
+Mongoose: authors.find({ _id: { '$in': [ ObjectId("..."), ObjectId("..."), ObjectId("..."), ObjectId("...") ] }}, { projection: { name: 1 } })
+```
+
+First it loads the ten books. Then it collects the **different** author ids
+(four here) and loads all of them in **one** query with `$in`, asking only
+for `name`. Finally it puts each author into the right books in JavaScript.
+
+### 7. Secrets and configuration
+
+The connection string is only read from `process.env.MONGODB_URI` in
+`server/db.js`. The real value lives in **`server/.env`**, which is in
+`.gitignore` and was never committed. The committed files that contain a
+connection string are `server/.env.example`, `server/db.js` (the default)
+and this README, and all three only have the local, password-free
+`mongodb://127.0.0.1:27017/readinglist` (I checked with
+`git grep "mongodb://"`). A classmate copies `.env.example` to `.env` and
+changes `MONGODB_URI` (for example to an Atlas `mongodb+srv://` string).
+A hosting platform sets `MONGODB_URI` as an environment variable in its
+settings: a variable that is already set in the environment wins over
+the one in the `.env` file, so no code changes either way. The server also
+hides the password when it logs the address.
+
+## 11. Self-study
+
+**Case-insensitive titles (collation).** A normal unique index compares the
+exact bytes, so "Dune" and "dune" would both be allowed. I read about
+**collations** in the MongoDB manual: `{ locale: 'en', strength: 2 }`
+compares letters and accents but **ignores case** (strength 1 would also
+ignore accents). I gave the unique index this collation in `models/Book.js`
+and tested it with request 10 in section 8 ("dune" for Frank Herbert → 409).
+I also use the same collation in the list query (`.collation(...)`), so
+sorting by title does not put all capital letters before lower-case ones.
+A side effect I found: in the duplicate error, `keyValue.title` is not the
+text but a binary `CollationKey(...)`, so my 409 message cannot quote the
+title.
+
+**Statistics with the aggregation pipeline.** I chose `aggregate()` instead
+of loading every book into JavaScript, because the database does the
+counting and only a few numbers travel to the server. One pipeline uses
+`$group` with `$sum` / `$cond` for total, read and unread and `$avg` for
+the rating, and `$round` to one decimal. A second pipeline groups by `genre`.
+Both run with `Promise.all`. I learned that `$avg` **skips `null`**: with
+the sample data the average is 4.2 (21 / 5 rated books), not 21 / 9. On an
+empty database it gives `null`, which is what I saw after `down -v`.
+
+**`isValidObjectId` vs `isObjectIdOrHexString`.** The Mongoose
+documentation says that `isValidObjectId` returns `true` for anything Mongoose
+can turn into an ObjectId, "any string of length 12, and any number", while
+`isObjectIdOrHexString` only accepts an ObjectId or a 24-character hex
+string. I tested this with my installed versions (Mongoose 9.13.1, bson
+7.3.4) and got a surprise:
+
+| Value | `isValidObjectId` | `isObjectIdOrHexString` |
+|---|---|---|
+| `'6750f1c2a1b2c3d4e5f60718'` | true | true |
+| `'0123456789ab'` (12 characters) | **false** | false |
+| `6` (a number) | **false** | false |
+| a Mongoose document | **true** | false |
+| `'abc'` | false | false |
+
+So with bson 7 the 12-character and number cases are gone, and the
+documentation comment is out of date on that point. A document still passes
+`isValidObjectId`. I use `isObjectIdOrHexString`, because it says exactly
+what I mean ("a 24-hex id") and does not depend on the bson version.
+
+**Logging the queries.** `mongoose.set('debug', true)` prints every query
+Mongoose sends. I used it in question 6 to count the `populate` queries
+(two). It also showed that populate uses `$in` and a projection.
+
+**`lean()`.** A normal query returns Mongoose **documents** (with methods like
+`save()`). `lean()` returns plain JavaScript objects, which is faster, but
+they are not documents, so the schema's `toJSON` transform never runs:
+
+```
+JSON of normal: {"id":"6b0db90ef6a0639f5e80286e","title":"Dune",...,"updatedAt":"..."}
+JSON of lean:   {"_id":"6b0db90ef6a0639f5e80286e","title":"Dune",...,"updatedAt":"...","__v":0}
+```
+
+With `lean()` the API would send `_id` and `__v` instead of `id`. That is why
+my routes do not use `lean()`. The aggregation in `stats.js` also returns plain
+objects, but it only returns numbers I build myself.
+
+**Reading the MongoDB logs.** `docker compose logs mongo` (add `--tail 20`
+for the last lines or `-f` to follow) prints the container's output. MongoDB 8
+writes one **JSON object per line**. In mine I found `"Waiting for
+connections"` on port 27017, `"Connection accepted"` from `172.19.0.1`
+(my Node server, seen from inside Docker's network), and `"Index build"` lines
+for `readinglist.books` right when the server started and `Book.init()`
+created the unique index.
+
+## 12. Challenges
+
+- **The duplicate message.** My first 409 message quoted the title from
+  `keyValue`, but because of the collation it printed something like
+  `CollationKey(0x2f51...)`. I changed it to a fixed message
+  ("This author already has a book with this title").
+- **Mongoose's `CastError` text** is long and technical
+  (`Cast to Number failed for value "abc" (type string) at path "year"...`).
+  I wrote a short message from `error.path` and `error.kind`, for example
+  `Year must be a valid number`.
+- **PUT and the tags.** PUT replaces the whole book and resets missing
+  optional fields to their defaults. Before the edit form had a tags input,
+  saving a book from the form would have deleted its tags. I kept sending
+  the existing tags until the input was added.
+- **Update validators.** I wanted to use `findByIdAndUpdate` for PATCH, but
+  question 3 showed that my rating rule fails there. find → change →
+  `save()` was the fix.
+- **The empty page.** My first version went back one page in a `useEffect`.
+  The linter warned about setting state inside an effect, so I followed the
+  React docs ("adjusting state when a prop changes") and do it during render.
+- **A layout bug.** Between about 860 and 1000 px wide, the book list sits next
+  to the form and gets very narrow, and the five-column rows squeezed each
+  title into one letter per line. A **container query** on the list fixed it:
+  the rows now depend on the list's own width, not the window's.
+- **Docker not running.** More than once I started the server while Docker
+  Desktop was still closed. Mongoose waits 30 seconds by default before it
+  gives up, which looks like a frozen server. I set
+  `serverSelectionTimeoutMS: 5000`, and `start()` exits with a hint. I tested it
+  with `MONGODB_URI` pointing at a closed port: after 5 seconds it printed
+  `connect ECONNREFUSED` and `Start it with "docker compose up -d"`, then
+  stopped with exit code 1.
+- **Known limitations.** Author names are unique but **case-sensitive**: there
+  is no collation on that index. The author delete checks the books first and
+  deletes afterwards, in two steps. A book added for that author between the
+  two steps would still be left without an author. A transaction would close
+  that gap, but MongoDB only supports transactions on a replica set, and my
+  Docker setup is a single server.
